@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photos Tableur</title>
+<style>
+  /* Direction : noir et rouge, comme Ananke OS sur la calculatrice. Une seule colonne, trois étapes. */
+  :root {
+    --bg: #060305;
+    --panel: #160709;
+    --panel-2: #240b10;
+    --line: #4a1019;
+    --red: #ff3048;
+    --pink: #ff4682;
+    --fg: #f6eaec;
+    --dim: #b48a90;
+    --ok: #52d68a;
+    --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Consolas, "Courier New", monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--font);
+    padding: 32px max(16px, env(safe-area-inset-left, 0px)) 64px max(16px, env(safe-area-inset-right, 0px));
+  }
+  main { max-width: 900px; margin: 0 auto; display: grid; gap: 22px; }
+  h1 { margin: 0; font: 700 26px/1.1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+       background: linear-gradient(90deg, #d71028, #ff5090); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { margin: 6px 0 0; color: var(--dim); max-width: 60ch; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
+  h2 { margin: 0; font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--pink); }
+  h2 span { color: var(--dim); font-weight: 400; margin-left: 8px; letter-spacing: .04em; text-transform: none; }
+
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 22px 16px; text-align: center; color: var(--dim);
+          cursor: pointer; transition: border-color .15s, background .15s; background: transparent; width: 100%; font: inherit; }
+  .drop:hover, .drop:focus-visible, .drop.over { border-color: var(--red); background: var(--panel-2); color: var(--fg); outline: none; }
+  .drop strong { color: var(--fg); }
+  .status { font: 13px var(--mono); color: var(--dim); min-height: 1.4em; overflow-wrap: anywhere; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--red); }
+
+  .opts { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; color: var(--dim); font-size: 14px; }
+  .opts label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+  select, input[type=text] { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; }
+  select:focus-visible, input[type=text]:focus-visible, button:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+  input[type=checkbox] { accent-color: var(--red); width: 17px; height: 17px; }
+
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+  .slot { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 10px; min-width: 0; }
+  .slot.over { border-color: var(--red); }
+  .shot { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+  .shot canvas { width: 100%; height: 100%; display: block; }
+  .shot .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 10px; color: var(--dim); font-size: 14px; cursor: pointer; background: transparent; border: 0; font-family: inherit; }
+  .shot .empty:hover { color: var(--fg); background: var(--panel-2); }
+  .slot-head { display: flex; justify-content: space-between; align-items: baseline; font: 12px var(--mono); color: var(--dim); letter-spacing: .08em; text-transform: uppercase; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row input[type=text] { flex: 1 1 100%; min-width: 0; }
+  button.btn { background: var(--panel-2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
+  button.btn:hover:not(:disabled) { border-color: var(--red); }
+  button.btn:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: linear-gradient(90deg, #c8102a, #f0306e); border: 0; color: #fff; font-weight: 600; padding: 12px 20px; border-radius: 10px; font-size: 16px; cursor: pointer; }
+  button.primary:disabled { opacity: .35; cursor: not-allowed; }
+  .steps { margin: 0; padding-left: 20px; color: var(--dim); display: grid; gap: 6px; }
+  .steps b { color: var(--fg); font-weight: 600; }
+  code { font-family: var(--mono); background: var(--panel-2); padding: 1px 6px; border-radius: 5px; color: var(--fg); font-size: 13px; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Photos Tableur</h1>
+    <p class="lead">Ajoute tes propres photos à la galerie de ta calculatrice : dépose le fichier <code>.nwa</code>, dépose tes photos, télécharge le fichier mis à jour. Tout se passe dans ce navigateur, rien n'est envoyé nulle part.</p>
+  </header>
+
+  <section aria-labelledby="s1">
+    <h2 id="s1">1 · Ton fichier <span>celui de la calculatrice</span></h2>
+    <button class="drop" id="dropNwa" type="button"><strong>Dépose ici tableur.nwa</strong><br>ou clique pour le choisir</button>
+    <input id="fileNwa" type="file" accept=".nwa" hidden>
+    <div class="status" id="statusNwa" role="status">Aucun fichier chargé.</div>
+  </section>
+
+  <section aria-labelledby="s2" id="photosSection" hidden>
+    <h2 id="s2">2 · Tes photos <span id="slotInfo"></span></h2>
+    <div class="opts">
+      <label for="mode">Cadrage
+        <select id="mode">
+          <option value="cover">Remplir l'écran (recadre)</option>
+          <option value="contain">Photo entière (bandes noires)</option>
+        </select>
+      </label>
+      <label for="dither"><input type="checkbox" id="dither" checked> Adoucir les dégradés</label>
+    </div>
+    <div class="slots" id="slots"></div>
+    <input id="filePhoto" type="file" accept="image/*" multiple hidden>
+    <div class="status" id="statusPhoto" role="status">Dépose une ou plusieurs photos n'importe où sur la page, ou clique sur un emplacement.</div>
+  </section>
+
+  <section aria-labelledby="s3" id="saveSection" hidden>
+    <h2 id="s3">3 · Installer</h2>
+    <div><button class="primary" id="save" type="button">Télécharger le fichier mis à jour</button></div>
+    <ol class="steps">
+      <li>Branche la calculatrice en USB.</li>
+      <li>Ouvre <b>my.numworks.com/apps</b> dans Chrome ou Edge, clique <b>Connect</b>.</li>
+      <li>Choisis le fichier téléchargé, puis <b>Install</b>.</li>
+    </ol>
+    <div class="status" id="statusSave" role="status"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ---- Format de la zone photos (voir src/photos.h) ----
+const W = 320, H = 240, HDR = 16, NAME_LEN = 23, PAL_OFF = 24, PIX_OFF = 24 + 512;
+const SLOT_SIZE = PIX_OFF + W * H;
+
+const $ = (id) => document.getElementById(id);
+let fileName = "tableur.nwa";
+let bytes = null;           // contenu du .nwa (Uint8Array), modifié sur place
+let store = null;           // { off, slots }
+let sources = [];           // par emplacement : { bitmap, label } pour pouvoir recadrer sans recharger
+
+function setStatus(el, text, kind) { el.textContent = text; el.className = "status" + (kind ? " " + kind : ""); }
+
+// ---------------------------------------------------------------- lecture du .nwa
+function findStore(b) {
+  const sig = [0x41, 0x4e, 0x4b, 0x50, 0x48, 0x4f, 0x54, 0x4f, 1]; // "ANKPHOTO" + version 1
+  let from = 0;
+  while (true) {
+    const i = b.indexOf(0x41, from);
+    if (i < 0 || i + 16 > b.length) return null;
+    let ok = true;
+    for (let k = 1; k < sig.length; k++) if (b[i + k] !== sig[k]) { ok = false; break; }
+    if (ok) {
+      const slots = b[i + 9];
+      const w = b[i + 10] | (b[i + 11] << 8), h = b[i + 12] | (b[i + 13] << 8);
+      if (w === W && h === H && slots > 0 && i + HDR + slots * SLOT_SIZE <= b.length) return { off: i, slots };
+    }
+    from = i + 1;
+  }
+}
+const slotBase = (i) => store.off + HDR + i * SLOT_SIZE;
+
+function expand565(v) {
+  const r = (v >> 11) & 31, g = (v >> 5) & 63, bl = v & 31;
+  return [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (bl << 3) | (bl >> 2)];
+}
+
+function slotUsed(i) { return bytes[slotBase(i)] === 1; }
+function slotName(i) {
+  const o = slotBase(i) + 1; let s = "";
+  for (let k = 0; k < NAME_LEN && bytes[o + k] >= 32 && bytes[o + k] < 127; k++) s += String.fromCharCode(bytes[o + k]);
+  return s;
+}
+
+function paintSlot(i, canvas) {
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(W, H);
+  const o = slotBase(i);
+  const pal = new Array(256);
+  for (let k = 0; k < 256; k++) pal[k] = expand565(bytes[o + PAL_OFF + 2 * k] | (bytes[o + PAL_OFF + 2 * k + 1] << 8));
+  for (let p = 0; p < W * H; p++) {
+    const c = pal[bytes[o + PIX_OFF + p]];
+    img.data[4 * p] = c[0]; img.data[4 * p + 1] = c[1]; img.data[4 * p + 2] = c[2]; img.data[4 * p + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------------------------------------------------------------- conversion d'une photo (320x240, 256 couleurs)
+async function toPixels(bitmap, mode) {
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  const sw = bitmap.width, sh = bitmap.height;
+  const scale = mode === "cover" ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh);
+  const dw = sw * scale, dh = sh * scale;
+  // grande réduction en plusieurs passes pour garder de la netteté
+  let src = bitmap, cw = sw, ch = sh;
+  while (cw * 0.5 > dw && ch * 0.5 > dh) {
+    const t = document.createElement("canvas"); t.width = Math.max(1, Math.round(cw / 2)); t.height = Math.max(1, Math.round(ch / 2));
+    const tc = t.getContext("2d"); tc.imageSmoothingQuality = "high"; tc.drawImage(src, 0, 0, t.width, t.height);
+    src = t; cw = t.width; ch = t.height;
+  }
+  ctx.drawImage(src, 0, 0, cw, ch, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  return ctx.getImageData(0, 0, W, H).data;
+}
+
+// Quantification "median cut" sur les couleurs RGB565 de l'image.
+function buildPalette(px) {
+  const hist = new Uint32Array(65536);
+  for (let i = 0; i < px.length; i += 4) hist[((px[i] >> 3) << 11) | ((px[i + 1] >> 2) << 5) | (px[i + 2] >> 3)]++;
+  const keys = [];
+  for (let k = 0; k < 65536; k++) if (hist[k]) keys.push(k);
+  const n = keys.length;
+  const R = new Uint8Array(n), G = new Uint8Array(n), B = new Uint8Array(n), C = new Uint32Array(n);
+  for (let i = 0; i < n; i++) { const e = expand565(keys[i]); R[i] = e[0]; G[i] = e[1]; B[i] = e[2]; C[i] = hist[keys[i]]; }
+  const chans = [R, G, B], wts = [1, 1.2, 0.8];
+  const mkBox = (idx) => {
+    let mn = [255, 255, 255], mx = [0, 0, 0], cnt = 0;
+    for (const i of idx) { cnt += C[i]; for (let c = 0; c < 3; c++) { const v = chans[c][i]; if (v < mn[c]) mn[c] = v; if (v > mx[c]) mx[c] = v; } }
+    let best = 0, bw = -1;
+    for (let c = 0; c < 3; c++) { const w = (mx[c] - mn[c]) * wts[c]; if (w > bw) { bw = w; best = c; } }
+    return { idx, cnt, chan: best, score: idx.length > 1 ? bw * Math.sqrt(cnt) : -1 };
+  };
+  const boxes = [mkBox(Array.from({ length: n }, (_, i) => i))];
+  while (boxes.length < 256) {
+    let bi = -1, bs = 0;
+    for (let i = 0; i < boxes.length; i++) if (boxes[i].score > bs) { bs = boxes[i].score; bi = i; }
+    if (bi < 0) break;
+    const b = boxes[bi], ch = chans[b.chan];
+    b.idx.sort((x, y) => ch[x] - ch[y]);
+    let acc = 0, m = 0; const half = b.cnt / 2;
+    for (; m < b.idx.length - 1; m++) { acc += C[b.idx[m]]; if (acc >= half) { m++; break; } }
+    if (m <= 0 || m >= b.idx.length) m = Math.floor(b.idx.length / 2);
+    boxes.splice(bi, 1, mkBox(b.idx.slice(0, m)), mkBox(b.idx.slice(m)));
+  }
+  const pal565 = new Uint16Array(256), palRGB = new Uint8Array(256 * 3);
+  boxes.forEach((b, i) => {
+    let r = 0, g = 0, bl = 0, t = 0;
+    for (const j of b.idx) { r += R[j] * C[j]; g += G[j] * C[j]; bl += B[j] * C[j]; t += C[j]; }
+    r = Math.round(r / t); g = Math.round(g / t); bl = Math.round(bl / t);
+    const v = ((r >> 3) << 11) | ((g >> 2) << 5) | (bl >> 3);
+    pal565[i] = v; const e = expand565(v); palRGB[3 * i] = e[0]; palRGB[3 * i + 1] = e[1]; palRGB[3 * i + 2] = e[2];
+  });
+  return { pal565, palRGB, count: boxes.length };
+}
+
+function mapPixels(px, pal, dither) {
+  const out = new Uint8Array(W * H);
+  const cache = new Int16Array(65536).fill(-1);
+  const nearest = (r, g, b) => {
+    const key = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+    let v = cache[key];
+    if (v >= 0) return v;
+    const e = expand565(key); let best = 0, bd = 1e9;
+    for (let i = 0; i < pal.count; i++) {
+      const dr = e[0] - pal.palRGB[3 * i], dg = e[1] - pal.palRGB[3 * i + 1], db = e[2] - pal.palRGB[3 * i + 2];
+      const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+      if (d < bd) { bd = d; best = i; }
+    }
+    cache[key] = best; return best;
+  };
+  let cur = new Float32Array((W + 2) * 3), nxt = new Float32Array((W + 2) * 3);
+  for (let y = 0; y < H; y++) {
+    nxt.fill(0);
+    for (let x = 0; x < W; x++) {
+      const p = 4 * (y * W + x), q = (x + 1) * 3;
+      const r = Math.max(0, Math.min(255, px[p] + (dither ? cur[q] : 0)));
+      const g = Math.max(0, Math.min(255, px[p + 1] + (dither ? cur[q + 1] : 0)));
+      const b = Math.max(0, Math.min(255, px[p + 2] + (dither ? cur[q + 2] : 0)));
+      const i = nearest(r | 0, g | 0, b | 0);
+      out[y * W + x] = i;
+      if (dither) {
+        const er = r - pal.palRGB[3 * i], eg = g - pal.palRGB[3 * i + 1], eb = b - pal.palRGB[3 * i + 2];
+        for (let c = 0; c < 3; c++) {
+          const e = c === 0 ? er : c === 1 ? eg : eb;
+          cur[q + 3 + c] += e * 7 / 16;
+          nxt[q - 3 + c] += e * 3 / 16; nxt[q + c] += e * 5 / 16; nxt[q + 3 + c] += e * 1 / 16;
+        }
+      }
+    }
+    const t = cur; cur = nxt; nxt = t;
+  }
+  return out;
+}
+
+function cleanName(raw, fallback) {
+  let s = (raw || "").replace(/\.[^.]*$/, "").normalize("NFD").replace(/[̀-ͯ]/g, "");
+  s = s.replace(/[^A-Za-z0-9 _.-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, NAME_LEN).trim();
+  return s || fallback;
+}
+
+function writeSlot(i, name, pal, idx) {
+  const o = slotBase(i);
+  bytes.fill(0, o, o + SLOT_SIZE);
+  bytes[o] = 1;
+  for (let k = 0; k < Math.min(NAME_LEN, name.length); k++) bytes[o + 1 + k] = name.charCodeAt(k) & 127;
+  for (let k = 0; k < 256; k++) { bytes[o + PAL_OFF + 2 * k] = pal.pal565[k] & 255; bytes[o + PAL_OFF + 2 * k + 1] = pal.pal565[k] >> 8; }
+  bytes.set(idx, o + PIX_OFF);
+}
+function clearSlot(i) { bytes.fill(0, slotBase(i), slotBase(i) + SLOT_SIZE); }
+function setSlotName(i, name) {
+  const o = slotBase(i) + 1; bytes.fill(0, o, o + NAME_LEN);
+  for (let k = 0; k < Math.min(NAME_LEN, name.length); k++) bytes[o + k] = name.charCodeAt(k) & 127;
+}
+
+// ---------------------------------------------------------------- interface
+function renderSlots() {
+  const wrap = $("slots"); wrap.textContent = "";
+  let used = 0;
+  for (let i = 0; i < store.slots; i++) {
+    const has = slotUsed(i); if (has) used++;
+    const card = document.createElement("div"); card.className = "slot"; card.dataset.slot = i;
+    const head = document.createElement("div"); head.className = "slot-head";
+    head.innerHTML = "<span>Emplacement " + (i + 1) + "</span><span>" + (has ? "occupé" : "libre") + "</span>";
+    const shot = document.createElement("div"); shot.className = "shot";
+    if (has) {
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = H; shot.appendChild(cv); paintSlot(i, cv);
+    } else {
+      const b = document.createElement("button"); b.type = "button"; b.className = "empty"; b.textContent = "Dépose une photo ici ou clique pour choisir";
+      b.addEventListener("click", () => pickPhotos(i)); shot.appendChild(b);
+    }
+    card.append(head, shot);
+    if (has) {
+      const row = document.createElement("div"); row.className = "row";
+      const inp = document.createElement("input"); inp.type = "text"; inp.maxLength = NAME_LEN; inp.value = slotName(i);
+      inp.setAttribute("aria-label", "Nom de la photo " + (i + 1));
+      inp.addEventListener("input", () => { inp.value = inp.value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, ""); setSlotName(i, inp.value); });
+      const rep = document.createElement("button"); rep.type = "button"; rep.className = "btn"; rep.textContent = "Remplacer";
+      rep.addEventListener("click", () => pickPhotos(i));
+      const del = document.createElement("button"); del.type = "button"; del.className = "btn"; del.textContent = "Supprimer";
+      del.addEventListener("click", () => { clearSlot(i); sources[i] = null; renderSlots(); setStatus($("statusPhoto"), "Photo supprimée.", ""); });
+      row.append(inp, rep, del); card.appendChild(row);
+    }
+    wrap.appendChild(card);
+  }
+  $("slotInfo").textContent = used + " / " + store.slots + " emplacements utilisés";
+}
+
+async function addPhoto(file, slot) {
+  let bitmap;
+  try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch (e) { throw new Error("« " + file.name + " » n'a pas pu être lu (les photos HEIC ne marchent pas : exporte-la en JPG)."); }
+  sources[slot] = { bitmap, label: file.name };
+  await convert(slot, cleanName(file.name, "Photo " + (slot + 1)));
+}
+
+async function convert(slot, name) {
+  const src = sources[slot]; if (!src) return;
+  const px = await toPixels(src.bitmap, $("mode").value);
+  const pal = buildPalette(px);
+  const idx = mapPixels(px, pal, $("dither").checked);
+  writeSlot(slot, name, pal, idx);
+}
+
+async function handlePhotos(files, startSlot) {
+  const imgs = Array.from(files).filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name));
+  if (!imgs.length) { setStatus($("statusPhoto"), "Aucune image dans ce que tu as déposé.", "err"); return; }
+  const free = [];
+  if (startSlot != null) { free.push(startSlot); }
+  for (let i = 0; i < store.slots; i++) if (!slotUsed(i) && !free.includes(i)) free.push(i);
+  const todo = imgs.slice(0, free.length), skipped = imgs.length - todo.length;
+  try {
+    for (let k = 0; k < todo.length; k++) {
+      setStatus($("statusPhoto"), "Conversion de « " + todo[k].name + " »…", "");
+      await new Promise((r) => setTimeout(r, 20));
+      await addPhoto(todo[k], free[k]);
+    }
+    renderSlots();
+    setStatus($("statusPhoto"), todo.length + " photo(s) ajoutée(s)" + (skipped ? " · " + skipped + " ignorée(s) : plus d'emplacement libre (supprime-en une pour faire de la place)." : "."), skipped ? "" : "ok");
+  } catch (e) { renderSlots(); setStatus($("statusPhoto"), e.message, "err"); }
+}
+
+function pickPhotos(slot) {
+  const inp = $("filePhoto"); inp.dataset.slot = slot == null ? "" : slot; inp.value = ""; inp.click();
+}
+$("filePhoto").addEventListener("change", (e) => {
+  const s = e.target.dataset.slot;
+  const slot = (s === undefined || s === "" || !Number.isInteger(Number(s))) ? null : Number(s);
+  handlePhotos(e.target.files, slot);
+});
+
+async function loadNwa(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (!(buf[0] === 0x7f && buf[1] === 0x45 && buf[2] === 0x4c && buf[3] === 0x46)) { setStatus($("statusNwa"), "Ce n'est pas un fichier .nwa valide.", "err"); return; }
+  const st = findStore(buf);
+  if (!st) { setStatus($("statusNwa"), "Ce .nwa ne contient pas la zone photos : utilise le fichier tableur.nwa livré avec cet outil.", "err"); return; }
+  bytes = buf; store = st; fileName = file.name; sources = new Array(st.slots).fill(null);
+  setStatus($("statusNwa"), file.name + " · " + (buf.length / 1e6).toFixed(2) + " Mo · " + st.slots + " emplacements photo.", "ok");
+  $("photosSection").hidden = false; $("saveSection").hidden = false;
+  renderSlots();
+  setStatus($("statusPhoto"), "Dépose une ou plusieurs photos n'importe où sur la page, ou clique sur un emplacement.", "");
+}
+
+// dépôt / sélection du .nwa
+const dropNwa = $("dropNwa");
+dropNwa.addEventListener("click", () => $("fileNwa").click());
+$("fileNwa").addEventListener("change", (e) => { if (e.target.files[0]) loadNwa(e.target.files[0]); });
+
+// dépôt sur toute la page
+let dragDepth = 0;
+window.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; dropNwa.classList.add("over"); });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; dropNwa.classList.remove("over"); } });
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault(); dragDepth = 0; dropNwa.classList.remove("over");
+  const files = Array.from(e.dataTransfer.files || []); if (!files.length) return;
+  const nwa = files.find((f) => /\.nwa$/i.test(f.name));
+  const imgs = files.filter((f) => f !== nwa);
+  (async () => {
+    if (nwa) await loadNwa(nwa);
+    if (imgs.length) {
+      if (!store) { setStatus($("statusNwa"), "Dépose d'abord le fichier tableur.nwa, puis tes photos.", "err"); return; }
+      const slotEl = e.target.closest && e.target.closest(".slot");
+      await handlePhotos(imgs, slotEl ? Number(slotEl.dataset.slot) : null);
+    }
+  })();
+});
+
+// changement d'options : reconvertit les photos ajoutées pendant cette session
+async function reconvertAll() {
+  if (!store) return;
+  let n = 0;
+  for (let i = 0; i < store.slots; i++) if (sources[i] && slotUsed(i)) { await convert(i, slotName(i) || "Photo " + (i + 1)); n++; }
+  if (n) { renderSlots(); setStatus($("statusPhoto"), n + " photo(s) reconvertie(s).", "ok"); }
+}
+$("mode").addEventListener("change", reconvertAll);
+$("dither").addEventListener("change", reconvertAll);
+
+// téléchargement
+$("save").addEventListener("click", () => {
+  if (!bytes) return;
+  const blob = new Blob([bytes], { type: "application/octet-stream" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = fileName.replace(/\.nwa$/i, "") .replace(/-photos$/, "") + ".nwa";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setStatus($("statusSave"), "Fichier téléchargé : " + a.download, "ok");
+});
+</script>
+</body>
+</html>
